@@ -20,6 +20,31 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
     public const CONFIG_CLOUDFLARE_TURNSTILE_SECRET_KEY = 'CLOUDFLARE_TURNSTILE_SECRET_KEY';
     public const CONFIG_CLOUDFLARE_TURNSTILE_THEME = 'CLOUDFLARE_TURNSTILE_THEME';
     public const CONFIG_CLOUDFLARE_TURNSTILE_FORMS = 'CLOUDFLARE_TURNSTILE_FORMS';
+    public const CONFIG_CLOUDFLARE_TURNSTILE_APPEARANCE = 'CLOUDFLARE_TURNSTILE_APPEARANCE';
+    public const CONFIG_CLOUDFLARE_TURNSTILE_TEST_MODE = 'CLOUDFLARE_TURNSTILE_TEST_MODE';
+
+    public const TEST_MODE_DISABLED = 'disabled';
+    public const TEST_MODE_PASS = 'pass';
+    public const TEST_MODE_FAIL = 'fail';
+    public const TEST_MODE_INTERACTIVE = 'interactive';
+
+    protected const TEST_KEYS = [
+        self::TEST_MODE_PASS => [
+            'sitekey_visible'   => '1x00000000000000000000AA',
+            'sitekey_invisible' => '1x00000000000000000000BB',
+            'secret'            => '1x0000000000000000000000000000000AA',
+        ],
+        self::TEST_MODE_FAIL => [
+            'sitekey_visible'   => '2x00000000000000000000AB',
+            'sitekey_invisible' => '2x00000000000000000000BB',
+            'secret'            => '2x0000000000000000000000000000000AA',
+        ],
+        self::TEST_MODE_INTERACTIVE => [
+            'sitekey_visible'   => '3x00000000000000000000FF',
+            'sitekey_invisible' => '3x00000000000000000000FF',
+            'secret'            => '1x0000000000000000000000000000000AA',
+        ],
+    ];
 
     public const FORM_CONTACT = 'contact';
     public const FORM_LOGIN = 'login';
@@ -37,7 +62,7 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
     public function __construct()
     {
         $this->name = 'pixel_cloudflare_turnstile';
-        $this->version = '1.2.0';
+        $this->version = '1.2.1';
         $this->author = 'Pixel Open';
         $this->tab = 'front_office_features';
         $this->need_instance = 0;
@@ -369,7 +394,7 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
         }
 
         $data = [
-            'secret'   => Configuration::get(self::CONFIG_CLOUDFLARE_TURNSTILE_SECRET_KEY),
+            'secret'   => self::getSecretKeyStatic(),
             'response' => $response,
         ];
 
@@ -451,7 +476,7 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
         if (!$isCustom && (!$this->canProcess($className) && $hookName != 'displayNewsletterRegistration')) {
             return '';
         }
-        $keys = [$this->name, $className, $this->getFormName(), $hookName, $configuration['appearance'] ?? 'always'];
+        $keys = [$this->name, $className, $this->getFormName(), $hookName, $this->resolveAppearance($configuration['appearance'] ?? null)];
         $cacheId = join('_', $keys);
         if (!$this->isCached($this->templateFile, $this->getCacheId($cacheId))) {
             $this->smarty->assign($this->getWidgetVariables($hookName, $configuration));
@@ -472,12 +497,10 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
     {
         $action = $configuration['action'] ?? $this->getFormName();
         return [
-            'sitekey' => $this->getSitekey(),
-            'theme'   => $configuration['theme'] ?? $this->getTheme(),
-            'action'  => substr($action, 0, 32), // This can only contain up to 32 alphanumeric characters including _ and -
-            'appearance' => in_array($configuration['appearance'] ?? '', ['always', 'execute', 'interaction-only'], true)
-                ? $configuration['appearance']
-                : 'always',
+            'sitekey'    => $this->getSitekey(),
+            'theme'      => $configuration['theme'] ?? $this->getTheme(),
+            'appearance' => $this->resolveAppearance($configuration['appearance'] ?? null),
+            'action'     => substr($action, 0, 32), // This can only contain up to 32 alphanumeric characters including _ and -
         ];
     }
 
@@ -553,6 +576,63 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
                     'id'   => 'value',
                     'name' => 'name',
                 ],
+            ],
+            self::CONFIG_CLOUDFLARE_TURNSTILE_APPEARANCE => [
+                'type'     => 'select',
+                'label'    => $this->trans('Appearance', [], 'Modules.Pixelcloudflareturnstile.Admin'),
+                'name'     => self::CONFIG_CLOUDFLARE_TURNSTILE_APPEARANCE,
+                'required' => true,
+                'options' => [
+                    'query' => [
+                        [
+                            'value' => 'always',
+                            'name'  => $this->trans('Always visible', [], 'Modules.Pixelcloudflareturnstile.Admin'),
+                        ],
+                        [
+                            'value' => 'execute',
+                            'name'  => $this->trans('Execute', [], 'Modules.Pixelcloudflareturnstile.Admin'),
+                        ],
+                        [
+                            'value' => 'interaction-only',
+                            'name'  => $this->trans('Interaction only (invisible)', [], 'Modules.Pixelcloudflareturnstile.Admin'),
+                        ],
+                    ],
+                    'id'   => 'value',
+                    'name' => 'name',
+                ],
+            ],
+            self::CONFIG_CLOUDFLARE_TURNSTILE_TEST_MODE => [
+                'type'     => 'select',
+                'label'    => $this->trans('Test mode', [], 'Modules.Pixelcloudflareturnstile.Admin'),
+                'name'     => self::CONFIG_CLOUDFLARE_TURNSTILE_TEST_MODE,
+                'required' => false,
+                'options' => [
+                    'query' => [
+                        [
+                            'value' => self::TEST_MODE_DISABLED,
+                            'name'  => $this->trans('Disabled (production)', [], 'Modules.Pixelcloudflareturnstile.Admin'),
+                        ],
+                        [
+                            'value' => self::TEST_MODE_PASS,
+                            'name'  => $this->trans('Always passes', [], 'Modules.Pixelcloudflareturnstile.Admin'),
+                        ],
+                        [
+                            'value' => self::TEST_MODE_FAIL,
+                            'name'  => $this->trans('Always fails', [], 'Modules.Pixelcloudflareturnstile.Admin'),
+                        ],
+                        [
+                            'value' => self::TEST_MODE_INTERACTIVE,
+                            'name'  => $this->trans('Force interactive challenge', [], 'Modules.Pixelcloudflareturnstile.Admin'),
+                        ],
+                    ],
+                    'id'   => 'value',
+                    'name' => 'name',
+                ],
+                'desc' => $this->trans(
+                    'Use Cloudflare test keys instead of real keys',
+                    [],
+                    'Modules.Pixelcloudflareturnstile.Admin'
+                ),
             ],
             self::CONFIG_CLOUDFLARE_TURNSTILE_FORMS => [
                 'type'     => 'select',
@@ -679,7 +759,7 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
         $helper->table = $this->table;
         $helper->name_controller = $this->name;
         $helper->token = Tools::getAdminTokenLite('AdminModules');
-        $helper->currentIndex = AdminController::$currentIndex . '&' . http_build_query(['configure' => $this->name]);
+        $helper->currentIndex = $this->context->link->getAdminLink('AdminModules', false) . '&configure=' . $this->name;
         $helper->submit_action = 'submit' . $this->name;
 
         $helper->default_form_language = (int) Configuration::get('PS_LANG_DEFAULT');
@@ -721,12 +801,65 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
     }
 
     /**
+     * Retrieve the appearance mode
+     *
+     * @return string
+     */
+    public function getAppearance(): string
+    {
+        return Configuration::get(self::CONFIG_CLOUDFLARE_TURNSTILE_APPEARANCE) ?: 'always';
+    }
+
+    /**
+     * Appearance of one widget: the value asked by the caller if valid,
+     * otherwise the one set in the module configuration, otherwise 'always'
+     *
+     * @param string|null $requested
+     *
+     * @return string
+     */
+    protected function resolveAppearance(?string $requested): string
+    {
+        $allowed = ['always', 'execute', 'interaction-only'];
+        if (in_array($requested, $allowed, true)) {
+            return $requested;
+        }
+        $configured = $this->getAppearance();
+
+        return in_array($configured, $allowed, true) ? $configured : 'always';
+    }
+
+    /**
+     * Retrieve the test mode
+     *
+     * @return string
+     */
+    public function getTestMode(): string
+    {
+        return Configuration::get(self::CONFIG_CLOUDFLARE_TURNSTILE_TEST_MODE) ?: self::TEST_MODE_DISABLED;
+    }
+
+    /**
      * Retrieve the secret key
      *
      * @return string|null
      */
     protected function getSecretKey(): ?string
     {
+        return self::getSecretKeyStatic();
+    }
+
+    /**
+     * Retrieve the secret key (static version for validation)
+     *
+     * @return string|null
+     */
+    protected static function getSecretKeyStatic(): ?string
+    {
+        $testMode = Configuration::get(self::CONFIG_CLOUDFLARE_TURNSTILE_TEST_MODE) ?: self::TEST_MODE_DISABLED;
+        if ($testMode !== self::TEST_MODE_DISABLED) {
+            return self::TEST_KEYS[$testMode]['secret'];
+        }
         return Configuration::get(self::CONFIG_CLOUDFLARE_TURNSTILE_SECRET_KEY) ?: null;
     }
 
@@ -737,6 +870,11 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
      */
     protected function getSitekey(): ?string
     {
+        $testMode = $this->getTestMode();
+        if ($testMode !== self::TEST_MODE_DISABLED) {
+            $keyType = $this->getAppearance() === 'interaction-only' ? 'sitekey_invisible' : 'sitekey_visible';
+            return self::TEST_KEYS[$testMode][$keyType];
+        }
         return Configuration::get(self::CONFIG_CLOUDFLARE_TURNSTILE_SITEKEY) ?: null;
     }
 

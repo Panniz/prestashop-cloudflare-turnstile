@@ -1,7 +1,7 @@
 # Prestashop Cloudflare Turnstile
 
 [![Minimum PHP Version](https://img.shields.io/badge/php-%3E%3D%207.2-green)](https://php.net/)
-[![Minimum Prestashop Version](https://img.shields.io/badge/prestashop-%3E%3D%201.7.6.0-green)](https://www.prestashop.com)
+[![Minimum Prestashop Version](https://img.shields.io/badge/prestashop-%3E%3D%201.7.7.0-green)](https://www.prestashop.com)
 [![GitHub release](https://img.shields.io/github/v/release/Pixel-Open/prestashop-cloudflare-turnstile)](https://github.com/Pixel-Open/prestashop-cloudflare-turnstile/releases)
 
 ## Presentation
@@ -19,7 +19,7 @@
 
 ## Requirements
 
-- Prestashop >= 1.7.6.0
+- Prestashop >= 1.7.7.0
 - PHP >= 7.2.0
 
 ## Installation
@@ -110,24 +110,17 @@ If the validation fails, the customer is redirected to the previous page with an
 
 ### Testing
 
-Use the following sitekeys and secret keys for testing purposes:
+Use the **Test mode** option in the module configuration to test without real Cloudflare keys:
 
-**Sitekey**
+| Mode                       | Description                                      |
+|----------------------------|--------------------------------------------------|
+| Disabled (production)      | Uses your real Cloudflare keys                   |
+| Always passes              | Widget always validates successfully             |
+| Always fails               | Widget always fails validation                   |
+| Force interactive challenge| Forces the user to complete an interactive check |
 
-| Sitekey                  | Description                     |
-|--------------------------|---------------------------------|
-| 1x00000000000000000000AA | Always passes                   |
-| 2x00000000000000000000AB | Always blocks                   |
-| 3x00000000000000000000FF | Forces an interactive challenge |
+This automatically uses Cloudflare's official test keys, so you don't need to manually change your sitekey and secret key.
 
-**Secret key**
-
-| Secret key                          | Description                          |
-|-------------------------------------|--------------------------------------|
-| 1x0000000000000000000000000000000AA | Always passes                        |
-| 2x0000000000000000000000000000000AA | Always fails                         |
-| 3x0000000000000000000000000000000AA | Yields a "token already spent" error |
 ### Loading
 
 The Cloudflare script is not loaded with the page. A small loader (`views/js/turnstile-loader.js`) downloads it and renders the widgets of a form only when the visitor focuses, clicks or touches that form. If the form is submitted before Turnstile returns a token, the submit waits for it and is then sent again with the same button.
-
