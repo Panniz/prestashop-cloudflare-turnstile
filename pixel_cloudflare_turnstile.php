@@ -62,7 +62,7 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
     public function __construct()
     {
         $this->name = 'pixel_cloudflare_turnstile';
-        $this->version = '1.1.7';
+        $this->version = '1.2.1';
         $this->author = 'Pixel Open';
         $this->tab = 'front_office_features';
         $this->need_instance = 0;
@@ -134,10 +134,16 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
     /**
      * Adds CSS and JS
      *
+     * The Cloudflare script is not added here: views/js/turnstile-loader.js
+     * downloads it only when the visitor starts using a protected form.
+     *
      * @return void
      */
     public function hookActionFrontControllerSetMedia(): void
     {
+        if (!$this->getSitekey()) {
+            return;
+        }
         $this->context->controller->registerStylesheet(
             'cloudflare-turnstile',
             'modules/' . $this->name . '/views/css/turnstile.css',
@@ -148,12 +154,11 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
         );
         $this->context->controller->registerJavascript(
             'cloudflare-turnstile',
-            'https://challenges.cloudflare.com/turnstile/v0/api.js',
+            'modules/' . $this->name . '/views/js/turnstile-loader.js',
             [
-                'server'     => 'remote',
-                'position'   => 'head',
+                'position'   => 'bottom',
                 'priority'   => 100,
-                'attributes' => 'async',
+                'attributes' => 'defer',
             ]
         );
     }
@@ -232,7 +237,9 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
             return '';
         }
 
-        return $this->renderWidget('displayNewsletterRegistration', []);
+        // The newsletter form sits in the footer of every page: keep the
+        // widget invisible unless Cloudflare needs the visitor to click it.
+        return $this->renderWidget('displayNewsletterRegistration', ['appearance' => 'interaction-only']);
     }
 
     /**
@@ -469,7 +476,7 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
         if (!$isCustom && (!$this->canProcess($className) && $hookName != 'displayNewsletterRegistration')) {
             return '';
         }
-        $keys = [$this->name, $className, $this->getFormName()];
+        $keys = [$this->name, $className, $this->getFormName(), $hookName, $this->resolveAppearance($configuration['appearance'] ?? null)];
         $cacheId = join('_', $keys);
         if (!$this->isCached($this->templateFile, $this->getCacheId($cacheId))) {
             $this->smarty->assign($this->getWidgetVariables($hookName, $configuration));
@@ -492,7 +499,7 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
         return [
             'sitekey'    => $this->getSitekey(),
             'theme'      => $configuration['theme'] ?? $this->getTheme(),
-            'appearance' => $configuration['appearance'] ?? $this->getAppearance(),
+            'appearance' => $this->resolveAppearance($configuration['appearance'] ?? null),
             'action'     => substr($action, 0, 32), // This can only contain up to 32 alphanumeric characters including _ and -
         ];
     }
@@ -801,6 +808,25 @@ class Pixel_cloudflare_turnstile extends Module implements WidgetInterface
     public function getAppearance(): string
     {
         return Configuration::get(self::CONFIG_CLOUDFLARE_TURNSTILE_APPEARANCE) ?: 'always';
+    }
+
+    /**
+     * Appearance of one widget: the value asked by the caller if valid,
+     * otherwise the one set in the module configuration, otherwise 'always'
+     *
+     * @param string|null $requested
+     *
+     * @return string
+     */
+    protected function resolveAppearance(?string $requested): string
+    {
+        $allowed = ['always', 'execute', 'interaction-only'];
+        if (in_array($requested, $allowed, true)) {
+            return $requested;
+        }
+        $configured = $this->getAppearance();
+
+        return in_array($configured, $allowed, true) ? $configured : 'always';
     }
 
     /**
